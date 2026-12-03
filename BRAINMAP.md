@@ -345,6 +345,7 @@ One pull request per phase. Phase 1 (foundation): API split into route modules, 
 - On 2026-10-20, the production owner verified the deployed Supabase tables, Auth URL configuration, email confirmation, and `pet-images` bucket in the dashboard. The owner then seeded ten non-sensitive animal records and four relative future visit slots (three published, one withdrawn) through the production SQL Editor. No production Auth user, password, application, or booking was created for the demo; see `docs/production-demo-runbook.md`.
 - `npm run qa:demo` is an API-level local verification run. It creates a disposable local applicant and covers discovery, authorization boundaries, invalid/missing answers, duplicate and unavailable-pet rejection, expired-session rejection, staff review, outcome visibility, and logout. It refuses non-loopback API URLs.
 - `docs/demo-runbook.md` provides the two-to-three-minute presentation flow and a screenshot checklist. It explicitly calls out that a review outcome does not alter pet availability; staff make that separate decision.
+- `/demo` on the public site (added 2026-12-03, footer link "Demo video") shows the course demo video. Only the thumbnail loads with the page; the privacy-enhanced YouTube player is added when someone presses play.
 
 ## Next work
 

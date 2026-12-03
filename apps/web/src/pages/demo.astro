@@ -1,0 +1,46 @@
+---
+import ContentPage from '../layouts/ContentPage.astro';
+import { SITE } from '@pawheaven/contracts/site';
+
+const videoId = 'jBtMd0Ti-O8';
+const watchUrl = `https://youtu.be/${videoId}`;
+---
+
+<ContentPage
+  eyebrow="Demo"
+  title="Demo video"
+  heading="See how PawHeaven works"
+  description={`A video walkthrough of the ${SITE.name} website and staff portal.`}
+  intro="A seven-minute walkthrough of the public site and the staff portal."
+  bare
+>
+  <div class="mx-auto max-w-4xl px-4 pb-16 pt-8 sm:px-6 sm:pb-20 sm:pt-10">
+    {/* Only the preview picture loads with the page. The player is added when someone presses play,
+        and without JavaScript the link opens the video on YouTube. */}
+    <a data-video={videoId} href={watchUrl} class="group block rounded-[var(--ph-radius)] text-center">
+      <img src={`https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`} alt="" width="480" height="360" class="aspect-video h-auto w-full rounded-[var(--ph-radius)] border border-stone-300 bg-stone-200 object-cover shadow-md" />
+      <span class="mt-5 inline-flex min-h-11 items-center rounded-[var(--ph-radius-pill)] bg-[var(--ph-brand)] px-6 py-3 text-base font-semibold text-[var(--ph-on-brand)] shadow-[var(--ph-shadow-brand)] transition-colors group-hover:bg-[var(--ph-brand-strong)]">Play the demo video</span>
+    </a>
+    <p class="mt-4 text-center text-sm leading-6 text-stone-700">
+      The video comes from YouTube.{' '}
+      <a class="font-medium text-[var(--ph-brand-strong)] underline underline-offset-4" href={watchUrl}>Watch it on YouTube</a>
+    </p>
+  </div>
+</ContentPage>
+
+<script>
+  const link = document.querySelector<HTMLAnchorElement>('a[data-video]');
+  link?.addEventListener('click', (event) => {
+    // Leave "open in a new tab" and similar clicks to the browser.
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    const player = document.createElement('iframe');
+    player.src = `https://www.youtube-nocookie.com/embed/${link.dataset.video}?autoplay=1&rel=0`;
+    player.title = 'PawHeaven demo video';
+    player.allow = 'autoplay; encrypted-media; picture-in-picture; fullscreen';
+    player.allowFullscreen = true;
+    player.className = 'block aspect-video w-full rounded-[var(--ph-radius)] border border-stone-300 bg-stone-200 shadow-md';
+    link.replaceWith(player);
+    player.focus();
+  });
+</script>
