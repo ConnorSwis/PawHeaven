@@ -1,4 +1,6 @@
-import { passwordProblem, type ChangeEmailInput, type ChangePasswordInput, type FieldErrors } from '@pawheaven/contracts';
+import { passwordProblem, type ChangeEmailInput, type ChangePasswordInput, type DeleteAccountInput, type FieldErrors } from '@pawheaven/contracts';
+import { deleteMemberAccount } from '../lib/account';
+import { LOST_PET_BUCKET } from '../lib/lost-pets';
 import { errorResponse, jsonBody, respond, validationResponse, validEmail, type ApiResponse } from '../lib/http';
 import { adminRole, apiUser, clearSession, identity, sessionCookies, sessionResponse, withSession, type RouteContext } from '../lib/session';
 import { supabase, supabaseAdmin } from '../lib/supabase';
@@ -155,6 +157,19 @@ export async function authRoutes({ request, env, path }: RouteContext): Promise<
       return sessionResponse(errorResponse(error.status === 422 ? 'Choose a different password from your current one.' : 'We could not change your password. Please try again.', error.status === 422 ? 400 : 503), request, current);
     }
     return sessionResponse(respond({ ok: true }), request, current);
+  }
+  if (path === '/auth/account' && request.method === 'DELETE') {
+    const current = await identity(request, env);
+    if (!current) return clearSession(errorResponse('Your session has expired. Log in again to delete your account.', 401), request);
+    // Staff and superuser accounts are removed by a superuser in the admin portal, never by themselves.
+    if (adminRole(current.user)) return sessionResponse(errorResponse('Staff accounts are removed by a superuser in the admin portal.', 403), request, current);
+    const body = await jsonBody(request) as Partial<DeleteAccountInput> | null;
+    if (!await currentPasswordIsCorrect(env, current.user.email ?? '', body?.currentPassword)) return sessionResponse(validationResponse({ currentPassword: 'Your current password is not correct.' }), request, current);
+    const admin = supabaseAdmin(env);
+    if (!admin) return sessionResponse(errorResponse('Account deletion is not available right now. Please contact the shelter and we will remove your account for you.', 503), request, current);
+    const result = await deleteMemberAccount(admin, LOST_PET_BUCKET, current.user);
+    if (!result.ok) return sessionResponse(errorResponse('We could not delete your account. Nothing you can see has changed, so please try again in a few minutes.', 503), request, current);
+    return clearSession(respond({ ok: true }), request);
   }
   if (path === '/auth/logout' && request.method === 'POST') {
     const { access, refresh } = sessionCookies(request);
