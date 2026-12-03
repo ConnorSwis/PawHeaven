@@ -105,16 +105,33 @@ export function adminUser(user: User, role: AdminRole): AdminUser {
   return { ...apiUser(user), role };
 }
 
-/** Reads the role claim a Supabase access token carries, which row-level security uses. */
-function claimedRole(accessToken: string): AdminRole | null {
+/** Decodes an access token's claims without verifying it, so only use this on a token Supabase has already accepted. */
+function tokenClaims(accessToken: string): { app_metadata?: { role?: unknown }; amr?: unknown } | null {
   try {
     const payload = accessToken.split('.')[1]?.replace(/-/g, '+').replace(/_/g, '/');
     if (!payload) return null;
-    const claims = JSON.parse(atob(payload.padEnd(Math.ceil(payload.length / 4) * 4, '='))) as { app_metadata?: { role?: unknown } };
-    return normalizeRole(claims.app_metadata?.role);
+    return JSON.parse(atob(payload.padEnd(Math.ceil(payload.length / 4) * 4, '='))) as { app_metadata?: { role?: unknown }; amr?: unknown };
   } catch {
     return null;
   }
+}
+
+/** Reads the role claim a Supabase access token carries, which row-level security uses. */
+function claimedRole(accessToken: string): AdminRole | null {
+  return normalizeRole(tokenClaims(accessToken)?.app_metadata?.role);
+}
+
+/**
+ * True when the session began by following an emailed link in the last hour. A password sign-in
+ * records `password` instead, so an ordinary session cannot set a password without the current one.
+ */
+export function startedFromRecentEmailLink(accessToken: string, now = Date.now()): boolean {
+  const methods = tokenClaims(accessToken)?.amr;
+  if (!Array.isArray(methods)) return false;
+  return methods.some((entry: { method?: unknown; timestamp?: unknown } | null) =>
+    (entry?.method === 'otp' || entry?.method === 'recovery' || entry?.method === 'invite')
+    && typeof entry.timestamp === 'number'
+    && now / 1000 - entry.timestamp <= 60 * 60);
 }
 
 async function bootstrapSuperuser(user: User, env: Env): Promise<User> {

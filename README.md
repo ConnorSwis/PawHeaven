@@ -82,6 +82,14 @@ For local testing, run `BOOTSTRAP_SUPERUSER_EMAIL=you@example.com npm run dev:ap
 
 Use `ADMIN_INVITE_REDIRECT_URL=https://admin.pawheaven.online/accept-invite` in production (already represented in the production Worker config) and add that exact redirect URL in Supabase Auth URL Configuration. The same page completes administrator invitations and staff-triggered password resets; ordinary users return to the public account page after choosing a password. Also add `https://admin.pawheaven.online` to the API's CORS allowlist, attach the admin Worker to that hostname, and configure production SMTP in Supabase. The platform's default email sender is only appropriate for testing and is rate-limited.
 
+Members who forget a password use `/forgot-password`, and Supabase emails them a link back to `/reset-password`. For production, the project owner must do this in the Supabase dashboard:
+
+1. Authentication → URL Configuration → Redirect URLs: add `https://pawheaven.online/reset-password` (exactly). Without it the emailed link opens the home page and the password cannot be changed.
+2. Authentication → Emails → SMTP Settings: have custom SMTP configured. The built-in sender only reaches the project's own team and is limited to a few messages an hour.
+3. Authentication → Emails → Reset password template: keep a `{{ .ConfirmationURL }}` link. The same template serves staff resets sent from the admin portal.
+
+Locally, `supabase/config.toml` already allows `http://localhost:4321/reset-password` (restart the stack with `npm run db:stop` and `npm run db:start` after pulling), and reset emails appear in the local mail inbox (`npx supabase status` shows its address). Staff do not use this flow; a superuser sends their reset from the admin portal.
+
 If **Confirm Email** is enabled in Supabase Auth, new users receive a confirmation email and then log in. The hosted project's Auth **Site URL** is `https://pawheaven.online` (set on 2026-10-05); this controls the default destination in new confirmation emails. Keep it set under Authentication → URL Configuration when changing domains. The local `supabase/config.toml` uses a localhost URL for local Supabase development and does not set the hosted project's URL. If confirmation is disabled, registration starts a session immediately.
 
 ## Deploying the Workers

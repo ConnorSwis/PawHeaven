@@ -1,11 +1,25 @@
-import { passwordProblem, type ChangeEmailInput, type ChangePasswordInput, type DeleteAccountInput, type FieldErrors } from '@pawheaven/contracts';
+import { passwordProblem, type ChangeEmailInput, type ChangePasswordInput, type DeleteAccountInput, type FieldErrors, type ForgotPasswordInput, type ForgotPasswordResponse, type ResetPasswordInput, type ResetPasswordResponse } from '@pawheaven/contracts';
 import { deleteMemberAccount } from '../lib/account';
 import { LOST_PET_BUCKET } from '../lib/lost-pets';
+import { siteUrl } from '../lib/notifications';
 import { errorResponse, jsonBody, respond, validationResponse, validEmail, type ApiResponse } from '../lib/http';
-import { adminRole, apiUser, clearSession, identity, sessionCookies, sessionResponse, withSession, type RouteContext } from '../lib/session';
+import { adminRole, apiUser, clearSession, identity, isBlocked, sessionCookies, sessionResponse, startedFromRecentEmailLink, withSession, type RouteContext } from '../lib/session';
 import { supabase, supabaseAdmin } from '../lib/supabase';
 
 const WEAK_PASSWORD_MESSAGE = passwordProblem('') ?? 'Choose a stronger password.';
+/** The one answer to every reset request, so it never says whether an address has an account. */
+const RESET_REQUESTED_MESSAGE = 'If an account uses that email address, we have sent it a link to choose a new password. The link works once and expires after a short time.';
+const RESET_LINK_MESSAGE = 'This password reset link has expired or has already been used. Request a new one.';
+
+/**
+ * Asks Supabase Auth to email a recovery link. Every failure is only logged: Supabase sends mail, and
+ * applies its per-address limit, just for real accounts, so reporting one would reveal the account.
+ */
+async function sendPasswordResetEmail(env: Env, email: string): Promise<void> {
+  const { error } = await supabase(env).auth.resetPasswordForEmail(email, { redirectTo: `${siteUrl(env)}/reset-password` });
+  // The message can repeat the address, so only the code and status are logged.
+  if (error) console.error(JSON.stringify({ operation: 'auth.forgot_password', code: error.code, status: error.status }));
+}
 
 function authFailure(action: 'login' | 'register', error: { message: string; status?: number }): ApiResponse {
   console.error(JSON.stringify({ operation: `auth.${action}`, error: error.message }));
@@ -24,7 +38,7 @@ async function currentPasswordIsCorrect(env: Env, email: string, password: unkno
   return !error && Boolean(data.session);
 }
 
-export async function authRoutes({ request, env, path }: RouteContext): Promise<ApiResponse> {
+export async function authRoutes({ request, env, ctx, path }: RouteContext): Promise<ApiResponse> {
   if (path === '/auth/register' && request.method === 'POST') {
     const body = await jsonBody(request) as Record<string, unknown> | null;
     const name = typeof body?.name === 'string' ? body.name.trim() : '';
@@ -55,6 +69,45 @@ export async function authRoutes({ request, env, path }: RouteContext): Promise<
     if (!data.session || !data.user) return errorResponse('The account service returned an unexpected response. Please try again in a few minutes.', 503);
     return withSession(respond({ user: apiUser(data.user) }), request, data.session);
   }
+  if (path === '/auth/forgot-password' && request.method === 'POST') {
+    const body = await jsonBody(request) as Partial<ForgotPasswordInput> | null;
+    const email = typeof body?.email === 'string' ? body.email.trim().toLowerCase() : '';
+    if (!validEmail(email)) return validationResponse({ email: 'Enter a valid email address.' });
+    // Sent after responding, so the response time does not depend on whether there is an account.
+    ctx.waitUntil(sendPasswordResetEmail(env, email));
+    return respond({ message: RESET_REQUESTED_MESSAGE } satisfies ForgotPasswordResponse, 202);
+  }
+  if (path === '/auth/reset-password' && request.method === 'POST') {
+    const body = await jsonBody(request) as Partial<ResetPasswordInput> | null;
+    const accessToken = typeof body?.accessToken === 'string' ? body.accessToken : '';
+    const refreshToken = typeof body?.refreshToken === 'string' ? body.refreshToken : '';
+    if (!accessToken || accessToken.length > 16_384 || !refreshToken || refreshToken.length > 16_384) return errorResponse(RESET_LINK_MESSAGE, 401);
+    const password = body?.password;
+    const problem = typeof password === 'string' ? passwordProblem(password) : 'Choose a new password.';
+    if (typeof password !== 'string' || problem) return validationResponse({ password: problem ?? 'Choose a new password.' });
+    const client = supabase(env);
+    const { data, error } = await client.auth.setSession({ access_token: accessToken, refresh_token: refreshToken });
+    if (error && (!error.status || error.status >= 500)) {
+      console.error(JSON.stringify({ operation: 'auth.reset_password.session', code: error.code, status: error.status }));
+      return errorResponse('Our account service is having trouble right now. Please try again in a few minutes.', 503);
+    }
+    if (error || !data.user || !data.session || isBlocked(data.user) || !startedFromRecentEmailLink(data.session.access_token)) return errorResponse(RESET_LINK_MESSAGE, 401);
+    // Staff accounts have no self-service reset: a superuser sends theirs from the admin portal.
+    if (adminRole(data.user)) {
+      await client.auth.signOut({ scope: 'local' });
+      return errorResponse('Staff passwords cannot be reset here. Ask a superuser to send you a password reset from the staff portal.', 403);
+    }
+    const { error: updateError } = await client.auth.updateUser({ password });
+    if (updateError) {
+      console.error(JSON.stringify({ operation: 'auth.reset_password', code: updateError.code, status: updateError.status }));
+      if (updateError.status === 422) return validationResponse({ password: updateError.code === 'same_password' ? 'Choose a password you have not been using.' : WEAK_PASSWORD_MESSAGE });
+      return errorResponse('We could not change your password. Please try again.', 503);
+    }
+    // Ends every session for this account, including the one the reset link created.
+    const { error: signOutError } = await client.auth.signOut({ scope: 'global' });
+    if (signOutError) console.error(JSON.stringify({ operation: 'auth.reset_password.sign_out', code: signOutError.code, status: signOutError.status }));
+    return clearSession(respond({ ok: true, signedOutEverywhere: !signOutError } satisfies ResetPasswordResponse), request);
+  }
   if (path === '/auth/verify-invitation' && request.method === 'POST') {
     const body = await jsonBody(request) as Record<string, unknown> | null;
     const tokenHash = typeof body?.tokenHash === 'string' ? body.tokenHash : '';
@@ -75,6 +128,8 @@ export async function authRoutes({ request, env, path }: RouteContext): Promise<
   if (path === '/auth/password' && request.method === 'POST') {
     const current = await identity(request, env);
     if (!current) return clearSession(errorResponse('Your session has expired. Use your account link again.', 401), request);
+    // This route asks for no current password, so only an invitation or reset email may lead here.
+    if (!startedFromRecentEmailLink(current.accessToken)) return sessionResponse(errorResponse('To set a password here, open a new invitation or password reset email. If you know your current password, change it in Settings on the public site.', 403), request, current);
     const body = await jsonBody(request) as Record<string, unknown> | null;
     const password = body?.password;
     const problem = typeof password === 'string' ? passwordProblem(password) : 'Choose a password.';

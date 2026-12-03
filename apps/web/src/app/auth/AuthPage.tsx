@@ -10,7 +10,7 @@ import { finishSignIn, readNext, withNext } from './next';
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 /** Turns a failed request into wording a person can act on. */
-function requestMessage(error: unknown, kind: 'log in' | 'create your account'): string {
+export function requestMessage(error: unknown, kind: 'log in' | 'create your account' | 'send the reset link' | 'change your password'): string {
   if (error instanceof ApiRequestError) {
     if (error.status === 429) return 'Too many attempts. Please wait a few minutes before trying again.';
     if (error.status >= 500) return 'Our account service is having trouble right now. Please try again in a few minutes.';
@@ -20,12 +20,12 @@ function requestMessage(error: unknown, kind: 'log in' | 'create your account'):
   return errorMessage(error);
 }
 
-function PasswordInput({ show, ...props }: ComponentProps<typeof Input> & { show: boolean }) {
+export function PasswordInput({ show, ...props }: ComponentProps<typeof Input> & { show: boolean }) {
   return <Input {...props} type={show ? 'text' : 'password'} autoCapitalize="none" spellCheck={false} maxLength={1024} />;
 }
 
 /** The "Show password" control sits under the field so it is easy to reach and reads clearly. */
-function ShowPassword({ show, onToggle, label = 'Show password' }: { show: boolean; onToggle: () => void; label?: string }) {
+export function ShowPassword({ show, onToggle, label = 'Show password' }: { show: boolean; onToggle: () => void; label?: string }) {
   return (
     <button type="button" onClick={onToggle} aria-pressed={show} className="mt-2 inline-flex min-h-11 items-center rounded-[var(--ph-radius)] px-2 text-sm font-semibold text-[var(--ph-brand-strong)] underline underline-offset-4 hover:text-stone-950">
       {show ? 'Hide password' : label}
@@ -34,7 +34,7 @@ function ShowPassword({ show, onToggle, label = 'Show password' }: { show: boole
 }
 
 /** Form card on the left; on desktop a soft panel with the welcome mascot on the right. One column on phones. */
-function Shell({ title, intro, aside, children }: { title: string; intro: string; aside: { heading: string; text: string }; children: ReactNode }) {
+export function Shell({ title, intro, aside, children }: { title: string; intro: string; aside: { heading: string; text: string }; children: ReactNode }) {
   return (
     <div className="mx-auto max-w-5xl px-4 py-10 sm:px-6 sm:py-14">
       <div className="grid gap-8 lg:grid-cols-[minmax(0,30rem)_minmax(0,1fr)] lg:items-start lg:gap-10">
@@ -126,7 +126,10 @@ function LoginForm() {
           <Field label="Password" error={fieldErrors.password || undefined}>
             {(a) => <PasswordInput {...a} ref={passwordRef} show={show} name="password" autoComplete="current-password" value={password} onChange={(e) => { setPassword(e.target.value); clear('password'); }} />}
           </Field>
-          <ShowPassword show={show} onToggle={() => setShow((value) => !value)} />
+          <div className="flex flex-wrap items-center justify-between gap-x-4">
+            <ShowPassword show={show} onToggle={() => setShow((value) => !value)} />
+            <TextLink href={withNext('/forgot-password', next)} className="mt-2 inline-flex min-h-11 items-center px-2 text-sm">Forgot your password?</TextLink>
+          </div>
         </div>
         <Button type="submit" variant="primary" disabled={busy} className="w-full">{busy ? 'Logging in…' : 'Log in'}</Button>
         <p role="status" className="sr-only">{busy ? 'Logging in' : ''}</p>
