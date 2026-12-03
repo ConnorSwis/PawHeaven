@@ -24,6 +24,7 @@ import { MagnifyingGlassIcon as PhMagnifyingGlass } from '@phosphor-icons/react/
 import { MapPinIcon as PhMapPin } from '@phosphor-icons/react/dist/ssr/MapPin';
 import { PawPrintIcon as PhPawPrint } from '@phosphor-icons/react/dist/ssr/PawPrint';
 import { PhoneIcon as PhPhone } from '@phosphor-icons/react/dist/ssr/Phone';
+import { PlayIcon as PhPlay } from '@phosphor-icons/react/dist/ssr/Play';
 import { PlusIcon as PhPlus } from '@phosphor-icons/react/dist/ssr/Plus';
 import { RulerIcon as PhRuler } from '@phosphor-icons/react/dist/ssr/Ruler';
 import { ShareNetworkIcon as PhShareNetwork } from '@phosphor-icons/react/dist/ssr/ShareNetwork';
@@ -97,3 +98,4 @@ export const SparkleIcon = /* @__PURE__ */ icon(PhSparkle, 'duotone', 'SparkleIc
 export const ShareIcon = /* @__PURE__ */ icon(PhShareNetwork, 'duotone', 'ShareIcon');
 export const InfoIcon = /* @__PURE__ */ icon(PhInfo, 'duotone', 'InfoIcon');
 export const WarningIcon = /* @__PURE__ */ icon(PhWarning, 'duotone', 'WarningIcon');
+export const PlayIcon = /* @__PURE__ */ icon(PhPlay, 'fill', 'PlayIcon');
