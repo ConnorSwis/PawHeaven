@@ -129,7 +129,7 @@ export function startedFromRecentEmailLink(accessToken: string, now = Date.now()
   const methods = tokenClaims(accessToken)?.amr;
   if (!Array.isArray(methods)) return false;
   return methods.some((entry: { method?: unknown; timestamp?: unknown } | null) =>
-    (entry?.method === 'otp' || entry?.method === 'recovery')
+    (entry?.method === 'otp' || entry?.method === 'recovery' || entry?.method === 'invite')
     && typeof entry.timestamp === 'number'
     && now / 1000 - entry.timestamp <= 60 * 60);
 }

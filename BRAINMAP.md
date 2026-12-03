@@ -158,7 +158,7 @@ The API base path is `/api`. Local URL: `http://localhost:8787/api`.
 | `POST /auth/register` | Creates an ordinary user; returns `{ user }` or `202` with an email-confirmation message |
 | `POST /auth/login` | Sets session cookies and returns `{ user }` |
 | `POST /auth/exchange` | Exchanges the Supabase invitation or recovery session returned to the admin app for API-host session cookies |
-| `POST /auth/password` | Authenticated invitation or recovery recipient sets a new password and records administrator password setup |
+| `POST /auth/password` | Authenticated invitation or recovery recipient sets a new password and records administrator password setup. `403` unless the session began from an emailed link within the last hour, so a password sign-in cannot skip the current-password check. |
 | `GET /auth/me` | Returns `{ user }`, refreshes cookies when needed, or `401` |
 | `POST /auth/logout` | Revokes the current refresh token and clears cookies |
 | `POST /auth/forgot-password` | `ForgotPasswordInput` (`email`). Always `202` with the same message for any well-formed address; Supabase emails a recovery link only if an account exists. `400` for a malformed address. |

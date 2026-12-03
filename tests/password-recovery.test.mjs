@@ -193,6 +193,24 @@ test('reusing the current password is explained on the password field', async ()
   }, (call) => (call.method === 'PUT' ? json({ code: 'same_password', error_code: 'same_password', msg: 'New password should be different' }, 422) : undefined));
 });
 
+test('setting a password without the current one needs an emailed invitation or reset session', async () => {
+  const signedIn = (token) => ({ headers: { Origin: origin, Cookie: `ph_access=${token}; ph_refresh=refresh-token` } });
+  for (const method of ['otp', 'invite', 'recovery']) {
+    await withSupabase(async (calls) => {
+      assert.equal((await post('/auth/password', { password: 'New-Passw0rd!' }, signedIn(accessToken(method)))).status, 200);
+      assert.equal(changedPassword(calls), true);
+    });
+  }
+  for (const token of [accessToken('password'), accessToken('otp', now() - 2 * 3600)]) {
+    await withSupabase(async (calls) => {
+      const reply = await post('/auth/password', { password: 'New-Passw0rd!' }, signedIn(token));
+      assert.equal(reply.status, 403);
+      assert.match(reply.body.message, /new invitation or password reset email/);
+      assert.equal(changedPassword(calls), false);
+    });
+  }
+});
+
 test('the reset page tells a good link from a used, expired, or missing one', () => {
   assert.deepEqual(readRecoveryLink('#access_token=a&refresh_token=r&type=recovery'), { kind: 'ready', accessToken: 'a', refreshToken: 'r' });
   assert.deepEqual(readRecoveryLink('#error=access_denied&error_code=otp_expired&error_description=Email+link+is+invalid+or+has+expired'), { kind: 'expired' });

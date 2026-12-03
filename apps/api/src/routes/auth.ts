@@ -128,6 +128,8 @@ export async function authRoutes({ request, env, ctx, path }: RouteContext): Pro
   if (path === '/auth/password' && request.method === 'POST') {
     const current = await identity(request, env);
     if (!current) return clearSession(errorResponse('Your session has expired. Use your account link again.', 401), request);
+    // This route asks for no current password, so only an invitation or reset email may lead here.
+    if (!startedFromRecentEmailLink(current.accessToken)) return sessionResponse(errorResponse('To set a password here, open a new invitation or password reset email. If you know your current password, change it in Settings on the public site.', 403), request, current);
     const body = await jsonBody(request) as Record<string, unknown> | null;
     const password = body?.password;
     const problem = typeof password === 'string' ? passwordProblem(password) : 'Choose a password.';
