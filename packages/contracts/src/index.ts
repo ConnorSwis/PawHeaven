@@ -43,6 +43,28 @@ export type DeleteAccountInput = {
   currentPassword: string;
 };
 
+/** Asks for a password reset email. The reply is the same whether or not the address has an account. */
+export type ForgotPasswordInput = {
+  email: string;
+};
+
+export type ForgotPasswordResponse = {
+  message: string;
+};
+
+/** The one-time session from the emailed reset link, plus the new password. */
+export type ResetPasswordInput = {
+  accessToken: string;
+  refreshToken: string;
+  password: string;
+};
+
+export type ResetPasswordResponse = {
+  ok: true;
+  /** False when the password changed but older sessions could not be ended. */
+  signedOutEverywhere: boolean;
+};
+
 /** Returns a user-facing explanation when a password is too weak, or null when it is acceptable. */
 export function passwordProblem(password: string): string | null {
   if (password.length > 1024) return 'Use 1,024 characters or fewer for your password.';
