@@ -1,9 +1,10 @@
 import { useEffect, useState, type ReactNode, type SyntheticEvent } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { passwordProblem, type ApiUser, type ChangeEmailInput, type ChangePasswordInput, type FieldErrors, type MemberProfileInput, type MemberProfileResponse } from '@pawheaven/contracts';
+import { passwordProblem, type ApiUser, type ChangeEmailInput, type ChangePasswordInput, type DeleteAccountInput, type FieldErrors, type MemberProfileInput, type MemberProfileResponse } from '@pawheaven/contracts';
 import { ApiRequestError, api, errorMessage, useApi } from '../../lib/fetch';
 import { Button, ErrorSummary, Field, Input, Textarea } from '../../ui';
 import { CheckIcon } from '../../ui/icons';
+import { useToast } from '../../ui/toast';
 import { PasswordRules } from '../auth/AuthPage';
 import { LoadState, Section } from './common';
 import { EmailChoices } from './EmailChoices';
@@ -169,13 +170,61 @@ export function SignOutButton() {
   );
 }
 
+/** Permanent self-service deletion, behind a disclosure and a password check so it cannot happen by accident. */
+function DeleteAccount() {
+  const queryClient = useQueryClient();
+  const toast = useToast();
+  const [password, setPassword] = useState('');
+  const [errors, setErrors] = useState<FieldErrors>({});
+  const [error, setError] = useState('');
+  const [asking, setAsking] = useState(false);
+  const [busy, setBusy] = useState(false);
+  function review(event: SyntheticEvent) {
+    event.preventDefault();
+    if (!password) { setErrors({ currentPassword: 'Enter your current password to confirm it is you.' }); return; }
+    setErrors({}); setError(''); setAsking(true);
+  }
+  async function remove() {
+    setBusy(true); setError('');
+    try {
+      const payload: DeleteAccountInput = { currentPassword: password };
+      await api('/auth/account', { method: 'DELETE', json: payload });
+      forgetAccountSaved();
+      queryClient.removeQueries({ predicate: (query) => query.queryKey[0] !== '/auth/me' });
+      queryClient.setQueryData(['/auth/me'], null);
+      window.dispatchEvent(new CustomEvent('pawheaven:authchange', { detail: { signedIn: false } }));
+      toast.success('Your account has been deleted. Thank you for spending time with PawHeaven.');
+    } catch (exception) {
+      if (exception instanceof ApiRequestError && exception.fieldErrors) { setErrors(exception.fieldErrors); setAsking(false); }
+      else setError(errorMessage(exception, 'We could not delete your account. Please try again.'));
+      setBusy(false);
+    }
+  }
+  return (
+    <form onSubmit={review} noValidate className="grid max-w-xl gap-4">
+      <p className="text-stone-800">Deleting your account is permanent. We remove your profile, saved animals and searches, visit and application history, volunteer and foster sign-ups, lost-pet reports and photos, and your newsletter subscription. Donation receipts are kept because the shelter must hold financial records, and they are not linked to your account.</p>
+      <Field label="Current password" error={errors.currentPassword}>{(a) => <Input {...a} type="password" name="current-password" autoComplete="current-password" maxLength={1024} value={password} disabled={asking} onChange={(e) => { setPassword(e.target.value); setErrors((c) => ({ ...c, currentPassword: '' })); }} />}</Field>
+      {asking ? (
+        <div role="group" aria-label="Delete your account?" className="w-full rounded-[var(--ph-radius-sm)] border border-amber-700 bg-amber-50 p-3 text-amber-900">
+          <p className="text-sm font-semibold">Delete your account for good? This cannot be undone.</p>
+          <div className="mt-2 flex flex-wrap gap-2">
+            <Button variant="secondary" onClick={() => { setAsking(false); setError(''); }}>Keep my account</Button>
+            <Button variant="danger" disabled={busy} onClick={() => void remove()}>{busy ? 'Deleting…' : 'Yes, delete my account'}</Button>
+          </div>
+        </div>
+      ) : <div><Button type="submit" variant="danger">Delete my account</Button></div>}
+      {error && <p role="alert" className="text-sm font-semibold text-red-800">{error}</p>}
+    </form>
+  );
+}
+
 /** One row that opens to its form, so the page stays short. */
-function Disclosure({ title, summary, children }: { title: string; summary: string; children: ReactNode }) {
+function Disclosure({ title, summary, action = 'Change', children }: { title: string; summary: string; action?: string; children: ReactNode }) {
   return (
     <details className="group border-t border-stone-200 first:border-t-0">
       <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between gap-4 py-2 [&::-webkit-details-marker]:hidden">
         <span className="min-w-0"><span className="block font-semibold text-stone-950">{title}</span><span className="block truncate text-sm text-stone-700">{summary}</span></span>
-        <span className="shrink-0 font-semibold text-[var(--ph-brand-strong)] group-open:hidden">Change</span>
+        <span className="shrink-0 font-semibold text-[var(--ph-brand-strong)] group-open:hidden">{action}</span>
         <span className="hidden shrink-0 font-semibold text-stone-700 group-open:inline">Close</span>
       </summary>
       <div className="pb-5 pt-2">{children}</div>
@@ -192,6 +241,11 @@ export function Settings({ user }: { user: ApiUser }) {
         <div className="max-w-xl">
           <Disclosure title="Email" summary={user.email}><EmailForm /></Disclosure>
           <Disclosure title="Password" summary="••••••••"><PasswordForm /></Disclosure>
+        </div>
+      </Section>
+      <Section id="delete-account" title="Delete account">
+        <div className="max-w-xl">
+          <Disclosure title="Delete my account" summary="Permanently remove your account and personal data" action="Open"><DeleteAccount /></Disclosure>
         </div>
       </Section>
     </div>

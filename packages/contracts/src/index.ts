@@ -38,6 +38,11 @@ export type ChangePasswordInput = {
   newPassword: string;
 };
 
+/** A member deleting their own account confirms it with their current password. */
+export type DeleteAccountInput = {
+  currentPassword: string;
+};
+
 /** Returns a user-facing explanation when a password is too weak, or null when it is acceptable. */
 export function passwordProblem(password: string): string | null {
   if (password.length > 1024) return 'Use 1,024 characters or fewer for your password.';
